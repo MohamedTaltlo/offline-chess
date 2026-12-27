@@ -23,7 +23,7 @@ final class Chess {
  final ArrayList<Integer> captures=new ArrayList<>();
  final ArrayList<String> keys=new ArrayList<>();
  Chess(){int[] back={R,N,B,Q,K,B,N,R};for(int i=0;i<8;i++){b[i]=-back[i];b[8+i]=-P;b[48+i]=P;b[56+i]=back[i];}keys.add(key());}
- Chess(Chess other){restore(new State(other));}
+ Chess(Chess other){restore(new State(other));keys.addAll(other.keys);}
  static boolean inside(int r,int c){return r>=0&&r<8&&c>=0&&c<8;}
  static String square(int i){return ""+(char)('a'+i%8)+(8-i/8);}
  static int index(String s){return (8-(s.charAt(1)-'0'))*8+s.charAt(0)-'a';}
@@ -70,13 +70,137 @@ final class Chess {
  boolean insufficient(){int minors=0,bishopColor=-1;boolean allB=true;for(int i=0;i<64;i++){int p=Math.abs(b[i]);if(p==0||p==K)continue;if(p!=B&&p!=N)return false;minors++;if(p==N)allB=false;else{int c=(i/8+i%8)&1;if(bishopColor<0)bishopColor=c;else if(bishopColor!=c)allB=false;}}return minors<=1||allB;}
  boolean repeated(){String k=keys.get(keys.size()-1);int n=0;for(String s:keys)if(s.equals(k)&&++n>=3)return true;return false;}
  String result(){if(legal().isEmpty())return check(turn)?(turn==1?"black":"white"):"stalemate";if(half>=100||insufficient()||repeated())return "draw";return "";}
- int evaluate(){int score=0;for(int i=0;i<64;i++){int p=b[i],k=Math.abs(p);if(p==0)continue;int side=p>0?1:-1,r=i/8,c=i%8,center=7-Math.abs(2*c-7)/2-Math.abs(2*r-7)/2,advance=side==1?6-r:r-1;int v=VAL[k]+(k==P?advance*12+center*4:k==N||k==B?center*14:k==K?-center*6:center*4);score+=side*v;}return score*turn;}
- int priority(Move m){int p=b[m.to];return (p==0?0:10*VAL[Math.abs(p)]-VAL[Math.abs(b[m.from])])+(m.promo==0?0:VAL[m.promo]);}
- ArrayList<Move> ordered(){ArrayList<Move>a=legal();Collections.sort(a,(x,y)->Integer.compare(priority(y),priority(x)));return a;}
+ // Phase-aware evaluation in centipawns, from the side to move.
+ int evaluate(){
+  int score=0,phase=0,material=0;int[][] pawns=new int[2][8];int[] bishops=new int[2];
+  for(int i=0;i<64;i++){int p=b[i],k=Math.abs(p);if(p==0)continue;int side=p>0?1:-1;
+   if(k==P)pawns[side==1?0:1][i%8]++;
+   if(k==B)bishops[side==1?0:1]++;
+   phase+=k==Q?4:k==R?2:k==B||k==N?1:0;
+   if(k!=K)material+=side*VAL[k];
+  }
+  phase=Math.min(24,phase);
+  for(int i=0;i<64;i++){int p=b[i],k=Math.abs(p);if(p==0)continue;
+   int side=p>0?1:-1,r=i/8,c=i%8,advance=side==1?6-r:r-1;
+   int center=14-Math.abs(2*c-7)-Math.abs(2*r-7),v=VAL[k],idx=side==1?0:1;
+   if(k==P){
+    v+=advance*(8+(24-phase)/4)+center*2;
+    if(pawns[idx][c]>1)v-=13;
+    if((c==0||pawns[idx][c-1]==0)&&(c==7||pawns[idx][c+1]==0))v-=12;
+    boolean passed=true;
+    for(int rr=r-side;rr>=0&&rr<8&&passed;rr-=side)
+     for(int cc=Math.max(0,c-1);cc<=Math.min(7,c+1);cc++)if(b[rr*8+cc]==-side*P){passed=false;break;}
+    if(passed)v+=10+advance*advance*3;
+    if(inside(r+side,c-1)&&b[(r+side)*8+c-1]==p||inside(r+side,c+1)&&b[(r+side)*8+c+1]==p)v+=9;
+   }else if(k==N){v+=center*5+(r==(side==1?7:0)?-12:0);}
+   else if(k==B){v+=center*3+(r==(side==1?7:0)?-10:0);}
+   else if(k==R){v+=center+(pawns[idx][c]==0?(pawns[1-idx][c]==0?24:13):0)+(advance==5?18:0);}
+   else if(k==Q){v+=center;if(phase>=20&&advance>=1)v-=12;}
+   else if(k==K){
+    int shelter=0;
+    for(int cc=Math.max(0,c-1);cc<=Math.min(7,c+1);cc++)
+     if(inside(r-side,cc)&&b[(r-side)*8+cc]==side*P)shelter+=12;
+    int middle=-center*4+shelter+(r==(side==1?7:0)&&(c<=2||c>=6)?24:0);
+    int end=center*5;
+    if(material*side < -400)end-=center*7;
+    v+=(middle*phase+end*(24-phase))/24;
+   }
+   // Activity for sliding pieces and knights, independent of whose turn it is.
+   if(k==N){for(int[] d:KN){int rr=r+d[0],cc=c+d[1];if(inside(rr,cc)&&b[rr*8+cc]*side<=0)v+=3;}}
+   else if(k==B||k==R||k==Q){int first=k==B?4:0,last=k==R?4:8;
+    for(int j=first;j<last;j++)for(int n=1;n<8;n++){int rr=r+DIR[j][0]*n,cc=c+DIR[j][1]*n;if(!inside(rr,cc)||b[rr*8+cc]*side>0)break;v+=k==B?3:k==R?2:1;if(b[rr*8+cc]!=0)break;}
+   }
+   score+=side*v;
+  }
+  if(bishops[0]>=2)score+=28;if(bishops[1]>=2)score-=28;
+  return score*turn;
+ }
+ boolean tactical(Move m){return b[m.to]!=0||m.promo!=0||Math.abs(b[m.from])==P&&m.to==ep&&m.from%8!=m.to%8;}
+ int priority(Move m){int victim=Math.abs(b[m.to]),piece=Math.abs(b[m.from]);if(victim==0&&piece==P&&m.to==ep&&m.from%8!=m.to%8)victim=P;
+  return (victim==0?0:10000+10*VAL[victim]-VAL[piece])+(m.promo==0?0:10000+VAL[m.promo]);}
+ static final int MATE=100000,INF=1000000;
  static final class TimeUp extends RuntimeException {}
- long deadline;boolean aborted(){return Thread.currentThread().isInterrupted()||System.nanoTime()>deadline;}
- int search(int d,int a,int z,int ply){if(aborted())throw new TimeUp();ArrayList<Move> moves=ordered();if(moves.isEmpty())return check(turn)?-100000+ply:0;if(half>=100||insufficient())return 0;if(d==0)return evaluate();
-  for(Move m:moves){State st=make(m);int v;try{v=-search(d-1,-z,-a,ply+1);}finally{restore(st);}if(v>=z)return v;if(v>a)a=v;}return a;}
- Move choose(int level){ArrayList<Move> moves=ordered();if(moves.isEmpty())return null;Random rng=new Random();if(level==0&&rng.nextInt(4)==0)return moves.get(rng.nextInt(moves.size()));int[] depths={1,2,3,5};long[] ms={180,500,1300,3000};level=Math.max(0,Math.min(3,level));deadline=System.nanoTime()+ms[level]*1000000L;Move best=moves.get(0);
-  for(int d=1;d<=depths[level];d++){int vbest=-1000000;Move candidate=best;try{moves.remove(best);moves.add(0,best);for(Move m:moves){State st=make(m);int v;try{v=-search(d-1,-1000000,-vbest,1);}finally{restore(st);}if(v>vbest){vbest=v;candidate=m;}}best=candidate;}catch(TimeUp ex){break;}}return best;}
+ long deadline;
+ final int[][] quietHistory=new int[2][4096];
+ final ArrayList<String> searchKeys=new ArrayList<>();
+ boolean aborted(){return Thread.currentThread().isInterrupted()||System.nanoTime()>deadline;}
+ int orderScore(Move m){return priority(m)+quietHistory[turn==1?0:1][m.from*64+m.to];}
+ void order(ArrayList<Move> moves){Collections.sort(moves,(x,y)->Integer.compare(orderScore(y),orderScore(x)));}
+ boolean searchDraw(){
+  if(half>=100||insufficient())return true;
+  if(half<4)return false;
+  String current=searchKeys.get(searchKeys.size()-1);int count=0;
+  // Previous positions since the last irreversible pawn move or capture.
+  for(int i=searchKeys.size()-1;i>=0&&i>=searchKeys.size()-1-half;i-=2)
+   if(current.equals(searchKeys.get(i))&&++count>=3)return true;
+  return false;
+ }
+ int child(Move m,int d,int a,int z,int ply,int q){
+  State st=make(m);searchKeys.add(key());
+  try{return -search(d,-z,-a,ply,q);}finally{searchKeys.remove(searchKeys.size()-1);restore(st);}
+ }
+ int search(int d,int a,int z,int ply,int q){
+  if(aborted())throw new TimeUp();
+  ArrayList<Move> moves=legal();boolean checked=check(turn);
+  if(moves.isEmpty())return checked?-MATE+ply:0;
+  if(searchDraw())return 0;
+  if(d<=0){
+   // Continue tactical exchanges (and all forced check evasions) so a
+   // capture is not judged before the opponent can recapture.
+   int stand=evaluate();
+   if(q<=0)return stand;
+   if(!checked){if(stand>=z)return stand;if(stand>a)a=stand;for(Iterator<Move> it=moves.iterator();it.hasNext();)if(!tactical(it.next()))it.remove();}
+   order(moves);
+   for(Move m:moves){int v=child(m,0,a,z,ply+1,q-1);if(v>=z)return v;if(v>a)a=v;}
+   return a;
+  }
+  order(moves);
+  for(Move m:moves){boolean quiet=!tactical(m);int v=child(m,d-1,a,z,ply+1,q);
+   if(v>=z){if(quiet){int idx=m.from*64+m.to,side=turn==1?0:1;quietHistory[side][idx]=Math.min(8000,quietHistory[side][idx]+d*d*12);}return v;}
+   if(v>a)a=v;
+  }
+  return a;
+ }
+ static final class Scored {final Move move;final int score;Scored(Move m,int s){move=m;score=s;}}
+ Move choose(int level){return choose(level,new Random());}
+ Move choose(int level,Random rng){
+  level=Math.max(0,Math.min(3,level));
+  ArrayList<Move> moves=legal();if(moves.isEmpty())return null;if(moves.size()==1)return moves.get(0);
+  Collections.shuffle(moves,rng);order(moves);
+  int[] depths={2,3,5,7},tolerance={90,42,16,7},qDepth={2,4,5,6};
+  long[] ms={230,700,1700,3500};
+  int margin=tolerance[level];if(full<=5)margin+=level==3?5:10;
+  deadline=System.nanoTime()+ms[level]*1000000L;
+  Arrays.fill(quietHistory[0],0);Arrays.fill(quietHistory[1],0);
+  searchKeys.clear();searchKeys.addAll(keys);
+  if(searchKeys.isEmpty()||!searchKeys.get(searchKeys.size()-1).equals(key()))searchKeys.add(key());
+  Move best=moves.get(0);ArrayList<Scored> completed=new ArrayList<>();
+  for(int d=1;d<=depths[level];d++){
+   ArrayList<Scored> scored=new ArrayList<>();int bestScore=-INF;
+   try{
+    for(Move m:moves){
+     int lower=bestScore==-INF?-INF:bestScore-margin-1;
+     int v=child(m,d-1,lower,INF,1,qDepth[level]);
+     if(v>lower){scored.add(new Scored(m,v));bestScore=Math.max(bestScore,v);}
+    }
+    Collections.sort(scored,(x,y)->Integer.compare(y.score,x.score));
+    if(scored.isEmpty())break;
+    best=scored.get(0).move;completed=scored;
+    // Principal variation and promising alternatives first next iteration.
+    ArrayList<Move> reordered=new ArrayList<>();for(Scored x:scored)reordered.add(x.move);
+    for(Move m:moves)if(!reordered.contains(m))reordered.add(m);moves=reordered;
+    if(Math.abs(bestScore)>MATE-100)break;
+   }catch(TimeUp ex){break;}
+  }
+  if(completed.isEmpty())return best;
+  int high=completed.get(0).score;
+  // Never trade a forced win for a merely good position, or introduce a
+  // forced loss for variety. Otherwise sample only genuinely close choices.
+  if(Math.abs(high)>MATE-100)return best;
+  ArrayList<Scored> near=new ArrayList<>();int total=0;
+  for(Scored x:completed)if(x.score>=high-margin&&x.score>-MATE+100){near.add(x);total+=margin+1-(high-x.score);}
+  if(total==0)return best;int pick=rng.nextInt(total);
+  for(Scored x:near){pick-=margin+1-(high-x.score);if(pick<0)return x.move;}
+  return best;
+ }
 }

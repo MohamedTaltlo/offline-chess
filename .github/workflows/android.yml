@@ -48,4 +48,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" MT-Chess.apk --target "$GITHUB_SHA" --title "MT Chess 3.3.0 Native (build ${GITHUB_RUN_NUMBER})" --notes "Restored original 3.1 piece shapes, crisp porcelain white and charcoal black, clean high-contrast boards. Native offline chess with fixed board, castling and undo." --latest
+          gh release create "$TAG" MT-Chess.apk --target "$GITHUB_SHA" --title "MT Chess 3.4.0 Native (build ${GITHUB_RUN_NUMBER})" --notes "Stronger offline chess AI with positional evaluation, tactical search and varied moves. Turn-facing pieces in local games, human perspective in computer games, random color by default and winner celebrations." --latest
