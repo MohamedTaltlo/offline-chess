@@ -1,6 +1,12 @@
 package com.mt.chess;
 
 import android.graphics.*;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
+import android.text.TextPaint;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
 
 /** The result scene is drawn in board-cell units; it does not own game state. */
@@ -10,6 +16,9 @@ final class OutcomeRenderer {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  private final Typeface title=Typeface.create("sans-serif-medium",Typeface.NORMAL);
  private final Typeface body=Typeface.create("sans-serif",Typeface.NORMAL);
+ // Text must be shaped at real pixel sizes, not in fractional cell units.
+ private final Map<String,StaticLayout> textLayouts=new HashMap<>();
+ private float textCellPx;
  private final RectF rect=new RectF();
  private final Path path=new Path();
  private final float[] delay=new float[44],dx=new float[44],dy=new float[44],spin=new float[44],width=new float[44],life=new float[44],start=new float[44];
@@ -43,9 +52,32 @@ final class OutcomeRenderer {
   color(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(stroke);c.drawRoundRect(l,t,r,b,radius,radius,p);p.setStyle(Paint.Style.FILL);
  }
  private void text(Canvas c,String text,float x,float y,float size,float maxWidth,int color,boolean heading){
-  color(color);p.setTypeface(heading?title:body);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(size);
-  float measured=p.measureText(text);if(measured>maxWidth)p.setTextSize(size*maxWidth/measured);
-  c.drawText(text,x,y,p);
+  if(text==null||text.isEmpty())return;
+  String key=text+"|"+size+"|"+maxWidth+"|"+color+"|"+heading;
+  StaticLayout layout=textLayouts.get(key);
+  if(layout==null){
+   // Android's Arabic ligatures, bidi runs and advances are calculated here
+   // in actual device pixels. Fractional text sizes collapse those advances.
+   TextPaint tp=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+   tp.setTypeface(heading?title:body);tp.setColor(color);
+   tp.setTextSize(Math.max(1f,size*textCellPx));
+   int width=Math.max(1,(int)Math.floor(maxWidth*textCellPx));
+   float available=Math.max(1,width-4);
+   float measured=Layout.getDesiredWidth(text,tp);
+   if(measured>available)tp.setTextSize(tp.getTextSize()*available/measured);
+   layout=StaticLayout.Builder.obtain(text,0,text.length(),tp,width)
+    .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
+    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+    .setIncludePad(false).setMaxLines(1).build();
+   if(textLayouts.size()>=64)textLayouts.clear();
+   textLayouts.put(key,layout);
+  }
+  c.save();c.translate(x,y);
+  // Cancel only the board-cell conversion. Keep the scene's entry animation
+  // and the 180-degree orientation for the opposite local player.
+  c.scale(1f/textCellPx,1f/textCellPx);
+  c.translate(-layout.getWidth()*.5f,-layout.getLineBaseline(0));
+  layout.draw(c);c.restore();
  }
  private void glow(Canvas c,float x,float y,float radius,int color){
   color(Color.WHITE);p.setShader(new RadialGradient(x,y,radius,new int[]{color,color&0xffffff},null,Shader.TileMode.CLAMP));
@@ -147,6 +179,7 @@ final class OutcomeRenderer {
            String heading,String subtitle,String quip,float progress,float dismissal,Bitmap[] images){
   float visibility=OutcomeMotion.opacity(progress)*OutcomeMotion.clamp(dismissal);
   if(visibility<=0||cell<=0)return;
+  if(textCellPx!=cell){textCellPx=cell;textLayouts.clear();}
   int kind=OutcomeMotion.kind(local,human,winner);
   boolean victory=kind==OutcomeMotion.VICTORY,draw=kind==OutcomeMotion.DRAW;
   int accent=victory?GOLD:draw?TEAL:SILVER;
@@ -159,7 +192,7 @@ final class OutcomeRenderer {
   glow(c,0,0,3.6f,victory?0x5de2b956:draw?0x4a72d4b6:0x3c93b6cc);
   if(victory)confetti(c,seconds);else quietRings(c,seconds,accent,draw);
   float scale=OutcomeMotion.scale(progress);c.scale(scale,scale);
-  float w=3.06f,h=draw&&local?1.69f:1.59f;
+  float w=3.06f,h=draw&&local?1.76f:1.74f;
   rounded(c,-w-.06f,-h+.10f,w+.06f,h+.12f,.34f,0x66040f0a);
   color(Color.WHITE);p.setShader(new LinearGradient(0,-h,0,h,new int[]{0xff1f4838,0xff102f25,0xff081f18},null,Shader.TileMode.CLAMP));
   c.drawRoundRect(-w,-h,w,h,.30f,.30f,p);p.setShader(null);
@@ -170,23 +203,23 @@ final class OutcomeRenderer {
    drawMedal(c,images[Chess.K+6],images[-Chess.K+6],0,true);
    for(int i=0;i<2;i++){
     c.save();if(i==1)c.rotate(180);
-    text(c,heading,0,.92f,.33f,5.5f,IVORY,true);
-    text(c,subtitle,0,1.21f,.20f,5.5f,accent,false);
-    text(c,"المس للإغلاق",0,1.47f,.15f,5.5f,0xffa9c5b8,false);c.restore();
+    text(c,heading,0,.93f,.35f,5.5f,IVORY,true);
+    text(c,subtitle,0,1.25f,.23f,5.5f,accent,false);
+    text(c,"المس للإغلاق",0,1.53f,.19f,5.5f,0xffa9c5b8,false);c.restore();
    }
   }else{
    if(victory)trophy(c,seconds);
    else if(draw)drawMedal(c,images[Chess.K+6],images[-Chess.K+6],-.68f,false);
    else lossMedal(c,images[winner*Chess.K+6],seconds);
    boolean showQuip=!local&&!draw&&!quip.isEmpty();
-   text(c,heading,0,showQuip?.35f:.47f,.42f,5.38f,IVORY,true);
+   text(c,heading,0,.51f,.44f,5.38f,IVORY,true);
    if(showQuip){
-    text(c,quip,0,.71f,.235f,5.38f,accent,false);
-    text(c,subtitle,0,1.02f,.185f,5.38f,0xffbdcfc6,false);
-   }else text(c,subtitle,0,.88f,.245f,5.38f,accent,false);
-   text(c,"المس الرقعة للإغلاق",0,1.28f,.17f,5.38f,0xffb1c9bd,false);
-   rounded(c,-1.02f,1.42f,1.02f,1.48f,.03f,0x40ffffff);
-   rounded(c,-1.02f,1.42f,-1.02f+2.04f*OutcomeMotion.remaining(progress),1.48f,.03f,accent);
+    text(c,quip,0,.88f,.29f,5.38f,accent,false);
+    text(c,subtitle,0,1.23f,.23f,5.38f,0xffbdcfc6,false);
+   }else text(c,subtitle,0,.98f,.28f,5.38f,accent,false);
+   text(c,"المس الرقعة للإغلاق",0,1.49f,.19f,5.38f,0xffb1c9bd,false);
+   rounded(c,-1.02f,1.59f,1.02f,1.65f,.03f,0x40ffffff);
+   rounded(c,-1.02f,1.59f,-1.02f+2.04f*OutcomeMotion.remaining(progress),1.65f,.03f,accent);
   }
   c.restore();
   if(local&&winner!=0){
@@ -195,10 +228,10 @@ final class OutcomeRenderer {
    float losingY=top+size*OutcomeMotion.centerY(true,-winner);
    c.save();c.translate(cx,losingY);c.scale(cell,cell);if(winner==1)c.rotate(180);
    float entry=OutcomeMotion.scale(progress);c.scale(entry,entry);
-   rounded(c,-2.96f,-.67f,2.96f,.67f,.24f,0xff142c2b);
-   border(c,-2.96f,-.67f,2.96f,.67f,.24f,.023f,0xff91a8b4);
-   text(c,"لقد خسرت!",0,-.09f,.32f,5.45f,IVORY,true);
-   text(c,quip,0,.31f,.22f,5.45f,SILVER,false);
+   rounded(c,-2.96f,-.73f,2.96f,.73f,.24f,0xff142c2b);
+   border(c,-2.96f,-.73f,2.96f,.73f,.24f,.023f,0xff91a8b4);
+   text(c,"لقد خسرت!",0,-.10f,.37f,5.45f,IVORY,true);
+   text(c,quip,0,.36f,.28f,5.45f,SILVER,false);
    c.restore();
   }
   c.restore();

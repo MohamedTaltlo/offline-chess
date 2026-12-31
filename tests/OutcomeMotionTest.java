@@ -26,7 +26,7 @@ public final class OutcomeMotionTest {
    ok(OutcomeMotion.kind(true,human,winner)==local,"local outcome mapping");
    ok(OutcomeMotion.centerY(false,winner)==.5f,"computer scene centered");
    float y=OutcomeMotion.centerY(true,winner);
-   float halfHeight=(winner==0?1.69f:1.59f)/8;
+   float halfHeight=(winner==0?1.76f:1.74f)/8;
    ok(y-halfHeight>0&&y+halfHeight<1,"local card stays inside board");
    ok(winner==0?y==.5f:winner==-1?y<.5f:y>.5f,"local scene respects winner side");
   }
