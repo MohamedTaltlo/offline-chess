@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
   blackCard=player(false);add(content,blackCard,7);
   board=new BoardView(this);board.listener=new BoardView.Listener(){public void touch(int sq){tap(sq);}public void drag(int from,int to){if(!canPlay())return;selected=from;tap(to);}};board.setBackground(bg(0xff23372b,12,0));board.setElevation(dp(4));add(content,board,6);
   whiteCard=player(true);add(content,whiteCard,6);
-  status=text("",15,ACCENT,true);status.setGravity(Gravity.CENTER);status.setMinHeight(dp(36));status.setPadding(dp(8),dp(5),dp(8),dp(5));status.setBackground(bg(0xff23382b,11,0xff365446));add(content,status,7);
+  status=text("",15,ACCENT,true);status.setGravity(Gravity.CENTER);status.setOnClickListener(v->{if(!result().isEmpty())board.replayOutcome();});status.setMinHeight(dp(36));status.setPadding(dp(8),dp(5),dp(8),dp(5));status.setBackground(bg(0xff23382b,11,0xff365446));add(content,status,7);
   LinearLayout actions=row();TextView settingsButton=button("إعدادات",false,()->settings());resign=button("استسلام",false,()->confirmResign());draw=button("تعادل",false,()->confirmDraw());undo=button("تراجع",false,()->undo());setIcon(settingsButton,R.drawable.ui_settings,32,true);setIcon(resign,R.drawable.ui_resign,32,true);setIcon(draw,R.drawable.ui_draw,32,true);setIcon(undo,R.drawable.ui_undo,32,true);for(TextView v:new TextView[]{settingsButton,draw,resign,undo}){v.setTextSize(12);v.setPadding(dp(2),dp(7),dp(2),dp(7));v.setMinHeight(dp(66));weighted(actions,v,v==settingsButton?0:5);}add(content,actions,8);
  }
  LinearLayout player(boolean white){LinearLayout l=row();l.setPadding(dp(9),dp(5),dp(8),dp(5));l.setBackground(bg(CARD,13,EDGE));TextView dot=text("●",13,ACCENT,true);dot.setGravity(Gravity.CENTER);l.addView(dot,new LinearLayout.LayoutParams(dp(19),dp(36)));
@@ -74,8 +74,9 @@ public class MainActivity extends Activity {
   boolean turnWhite=end.isEmpty()&&game.turn==1,turnBlack=end.isEmpty()&&game.turn==-1;
   placePlayers();
   board.presentation(mode==1,human,win!=0?win:game.turn);
-  String title=end.isEmpty()?"":tied?"تعادل":mode==0?(win==human?"أحسنت، فزت!":"فاز الكمبيوتر"):win!=0?"فاز "+color(win):"";
+  String title=end.isEmpty()?"":tied?"تعادل":mode==0?(win==human?"أحسنت، فزت!":"لقد خسرت!"):win!=0?"فاز "+color(win):"";
   String subtitle=end.startsWith("resign")?"استسلام":end.equals("stalemate")?"لا توجد نقلات قانونية":end.equals("agreement")?"بالاتفاق":tied?"انتهت المباراة بالتعادل":"كش مات";
+  if(mode==0&&win!=0)subtitle=subtitle+" · "+color(win);
   board.result(end,win,title,subtitle,!firstRefresh);firstRefresh=false;
 
   blackName.setText(name(-1)+" · الأسود"+(win==-1?" · الفائز":""));
@@ -86,7 +87,7 @@ public class MainActivity extends Activity {
   blackCard.setBackground(bg(CARD,13,turnBlack||win==-1?ACCENT:tied?0xff72b3a1:EDGE));
   whiteCard.setBackground(bg(CARD,13,turnWhite||win==1?ACCENT:tied?0xff72b3a1:EDGE));modeText.setText(mode==0?"ضد الكمبيوتر · "+LEVELS[level]:"لاعبان · على نفس الجهاز");setIcon(modeText,mode==0?R.drawable.ui_cpu:R.drawable.ui_friend,24,false);
   String msg=end.equals("white")?"كش مات — فاز الأبيض":end.equals("black")?"كش مات — فاز الأسود":end.equals("stalemate")?"تعادل — لا توجد نقلات":end.equals("draw")?"انتهت المباراة بالتعادل":end.equals("resignWhite")?"استسلام — فاز الأسود":end.equals("resignBlack")?"استسلام — فاز الأبيض":end.equals("agreement")?"تعادل بالاتفاق":thinking()?"الكمبيوتر يفكر…":(game.check(game.turn)?"كش ملك · ":"")+"دور "+color(game.turn);
-  if(end.isEmpty()&&selected>=0&&game.b[selected]==game.turn*Chess.K){for(Chess.Move m:game.legal())if(m.from==selected&&Math.abs(m.to-m.from)==2){msg="التبييت متاح · اختر القلعة أو مربع الملك";break;}}status.setText(msg);status.setTextColor(tied?0xffa5dfd0:ACCENT);status.setBackground(bg(0xff23382b,11,win!=0?ACCENT:tied?0xff72b3a1:0xff365446));board.update(game,selected,hints,canPlay(),style);enable(undo,!game.history.isEmpty()&&!(mode==0&&human==-1&&game.history.size()==1));enable(resign,end.isEmpty()&&!thinking());enable(draw,end.isEmpty()&&mode==1);
+  if(end.isEmpty()&&selected>=0&&game.b[selected]==game.turn*Chess.K){for(Chess.Move m:game.legal())if(m.from==selected&&Math.abs(m.to-m.from)==2){msg="التبييت متاح · اختر القلعة أو مربع الملك";break;}}status.setText(msg);status.setClickable(!end.isEmpty());status.setContentDescription(end.isEmpty()?msg:msg+"، اضغط لعرض النتيجة مجدداً");status.setTextColor(tied?0xffa5dfd0:ACCENT);status.setBackground(bg(0xff23382b,11,win!=0?ACCENT:tied?0xff72b3a1:0xff365446));board.update(game,selected,hints,canPlay(),style);enable(undo,!game.history.isEmpty()&&!(mode==0&&human==-1&&game.history.size()==1));enable(resign,end.isEmpty()&&!thinking());enable(draw,end.isEmpty()&&mode==1);
  }
  void stop(){revision++;if(task!=null){task.cancel(true);task=null;}}
  void schedule(){if(!thinking()||setupOpen||task!=null||board.moving()||isFinishing()||isDestroyed())return;final int rev=++revision;Chess snapshot=new Chess(game);int difficulty=level;task=cpu.submit(()->{Chess.Move m=snapshot.choose(difficulty);runOnUiThread(()->{if(rev!=revision||isFinishing()||isDestroyed())return;task=null;if(thinking()&&m!=null)play(m);});});}

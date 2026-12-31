@@ -15,6 +15,7 @@ final class BoardView extends View {
  Chess game;
  int selected=-1,lastFrom=-1,lastTo=-1,check=-1,theme=0;
  boolean hints=true,enabled=true,local=false,flipped=false,ready=false;
+ int humanSide=1;
  ArrayList<Chess.Move> legal=new ArrayList<>();
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  final Bitmap[] images=new Bitmap[13];final RectF dst=new RectF();
@@ -22,13 +23,16 @@ final class BoardView extends View {
  float size,cell,left,top;
  int down=-1,releaseFrom=-1;float downX,downY,dragX,dragY,releaseX,releaseY;boolean dragging;
  int animFrom=-1,animTo=-1,animPiece,rookFrom=-1,rookTo=-1,rookPiece,captureSquare=-1,capturedPiece;
- float moveProgress=1,angle,targetAngle,turnProgress=1,resultProgress=1;
+ float moveProgress=1,angle,targetAngle,turnProgress=1,resultProgress=1,resultDismiss=1;
  float startX,startY;boolean releasedMove;
- ValueAnimator motion,rotation,celebration;
- String outcome="",resultTitle="",resultSubtitle="";
+ ValueAnimator motion,rotation,celebration,dismissal;
+ final OutcomeRenderer outcomeRenderer=new OutcomeRenderer();
+ boolean resultTouch=false;float resultTouchX,resultTouchY;
+ String outcome="",resultTitle="",resultSubtitle="",resultQuip="";
+ final java.util.Random resultRandom=new java.util.Random();String lastQuip="";
  int outcomeWinner=0;boolean pendingOutcome=false;
  static final int[][] COLORS={{0xffeaece1,0xff54826b},{0xfff2e4cf,0xff94603e},{0xffe9eff4,0xff58748f},{0xffececea,0xff646c76}};
- static final int GOLD=0xffefce83,LIGHT=0xfffff7e2,TEAL=0xffa5dfd0;
+ static final int GOLD=0xffefce83;
  BoardView(Context ctx){
   super(ctx);setFocusable(true);
   for(int s:new int[]{1,-1})for(int k=1;k<=6;k++){
@@ -55,7 +59,7 @@ final class BoardView extends View {
   invalidate();
  }
  void presentation(boolean twoPlayers,int human,int facing){
-  boolean flip=!twoPlayers&&human==-1;
+  humanSide=human;boolean flip=!twoPlayers&&human==-1;
   float target=twoPlayers&&facing==-1?180:0;
   if(!ready||twoPlayers!=local||flip!=flipped){
    clearPieceAnimation();local=twoPlayers;flipped=flip;ready=true;angle=target;targetAngle=target;
@@ -65,9 +69,39 @@ final class BoardView extends View {
  }
  void result(String end,int winner,String title,String subtitle,boolean animate){
   if(end.equals(outcome))return;
-  if(celebration!=null)celebration.cancel();
+  cancelResultAnimation();
   outcome=end;outcomeWinner=winner;resultTitle=title;resultSubtitle=subtitle;resultProgress=1;
+  resultQuip="";
+  if(winner!=0&&!end.isEmpty()){
+   boolean computerLost=!local&&winner==humanSide;
+   int choice=resultRandom.nextInt();resultQuip=OutcomeMotion.quip(end.startsWith("resign"),computerLost,choice);
+   // Replaying the result retains its line; consecutive games get a new one.
+   for(int next=1;next<=6&&resultQuip.equals(lastQuip);next++)
+    resultQuip=OutcomeMotion.quip(end.startsWith("resign"),computerLost,choice+next);
+   lastQuip=resultQuip;
+  }
   pendingOutcome=animate&&!end.isEmpty();settle();invalidate();
+ }
+ boolean resultVisible(){return !outcome.isEmpty()&&resultProgress<1&&resultDismiss>0;}
+ void cancelResultAnimation(){
+  if(celebration!=null)celebration.cancel();if(dismissal!=null)dismissal.cancel();
+  resultProgress=1;resultDismiss=1;pendingOutcome=false;resultTouch=false;
+ }
+ void replayOutcome(){
+  if(outcome.isEmpty())return;
+  cancelResultAnimation();pendingOutcome=true;settle();
+ }
+ void dismissOutcome(){
+  if(!resultVisible())return;
+  if(dismissal!=null&&dismissal.isRunning())return;
+  if(celebration!=null)celebration.cancel();
+  dismissal=ValueAnimator.ofFloat(resultDismiss,0);dismissal.setDuration(OutcomeMotion.DISMISS_MS);
+  dismissal.addUpdateListener(a->{resultDismiss=(float)a.getAnimatedValue();invalidate();});
+  dismissal.addListener(new AnimatorListenerAdapter(){
+   boolean cancelled;
+   @Override public void onAnimationCancel(Animator a){cancelled=true;}
+   @Override public void onAnimationEnd(Animator a){if(!cancelled){resultProgress=1;resultDismiss=1;invalidate();}}
+  });dismissal.start();
  }
  // One animation at a time: finish the move, then turn the pieces, then
  // show the outcome. This also prevents a quick computer move from cutting
@@ -86,7 +120,7 @@ final class BoardView extends View {
    });rotation.start();return;
   }
   if(pendingOutcome){
-   pendingOutcome=false;resultProgress=0;celebration=ValueAnimator.ofFloat(0,1);celebration.setDuration(2400);
+   pendingOutcome=false;resultProgress=0;resultDismiss=1;celebration=ValueAnimator.ofFloat(0,1);celebration.setDuration(OutcomeMotion.DURATION_MS);
    celebration.setInterpolator(new android.view.animation.LinearInterpolator());
    celebration.addUpdateListener(a->{resultProgress=(float)a.getAnimatedValue();invalidate();});
    celebration.start();
@@ -116,8 +150,8 @@ final class BoardView extends View {
   motion.start();
  }
  void clearPieceAnimation(){
-  if(motion!=null)motion.cancel();if(rotation!=null)rotation.cancel();if(celebration!=null)celebration.cancel();
-  moveProgress=turnProgress=resultProgress=1;angle=targetAngle;pendingOutcome=false;outcome="";
+  if(motion!=null)motion.cancel();if(rotation!=null)rotation.cancel();cancelResultAnimation();
+  moveProgress=turnProgress=1;angle=targetAngle;outcome="";
   dragging=false;down=releaseFrom=-1;invalidate();
  }
  void fill(Canvas c,int color,float l,float t,float r,float b){p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRect(l,t,r,b,p);}
@@ -128,61 +162,9 @@ final class BoardView extends View {
   c.save();c.rotate(angle,x+cell/2,y+cell/2);c.drawBitmap(b,null,dst,p);c.restore();p.setAlpha(255);
  }
  float lerp(float a,float b,float t){return a+(b-a)*t;}
- void text(Canvas c,String s,float x,float y,float sp,int color){
-  p.setStyle(Paint.Style.FILL);p.setTypeface(medium);p.setColor(color);p.setTextSize(sp);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,x,y,p);
- }
  void drawOutcome(Canvas c){
-  if(outcome.isEmpty()||resultProgress>=1)return;
-  float t=resultProgress,visibility=Math.min(1,Math.min(t/.10f,(1-t)/.19f));
-  if(visibility<=0)return;
-  boolean draw=outcomeWinner==0;
-  boolean upper=outcomeWinner!=0 && display(outcomeWinner==1?60:4)<32;
-  float centerX=left+size*.5f,centerY=top+size*(draw?.5f:upper?.27f:.73f);
-  int accent=draw?TEAL:GOLD;
-  // A short, softly illuminated result panel; when it fades the final
-  // position is fully visible again. Both colors get the same treatment.
-  c.saveLayerAlpha(left,top,left+size,top+size,(int)(255*visibility));
-  fill(c,0x40091c16,left,top,left+size,top+size);
-  float radius=cell*(1.1f+1.8f*t);
-  p.setColor(Color.WHITE);p.setShader(new RadialGradient(centerX,centerY,radius,new int[]{draw?0x6652b7a0:0x66ffcd69,0x00000000},null,Shader.TileMode.CLAMP));
-  c.drawCircle(centerX,centerY,radius,p);p.setShader(null);
-  // Small star glints move outwards; a draw uses symmetric soft teal glints.
-  for(int i=0;i<14;i++){
-   float phase=(float)(i*Math.PI*2/14),r=cell*(.95f+2.2f*t+(i%3)*.16f);
-   float x=centerX+(float)Math.cos(phase)*r,y=centerY+(float)Math.sin(phase)*r*.58f;
-   float q=cell*(.055f+.035f*(i%3))*(1-.6f*t);
-   p.setColor(i%3==0?LIGHT:accent);p.setStrokeWidth(cell*.025f);p.setStrokeCap(Paint.Cap.ROUND);
-   c.drawLine(x-q,y,x+q,y,p);c.drawLine(x,y-q,x,y+q,p);
-  }
-  float pop=.94f+.06f*Math.min(1,t/.10f);
-  c.save();c.translate(centerX,centerY);if(local&&upper)c.rotate(180);c.scale(pop,pop);
-  float width=cell*5.62f,height=cell*1.92f;
-  RectF card=new RectF(-width/2,-height/2,width/2,height/2);
-  p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,-height/2,0,height/2,new int[]{0xff183d30,0xff0a251b},null,Shader.TileMode.CLAMP));
-  c.drawRoundRect(card,cell*.25f,cell*.25f,p);p.setShader(null);
-  p.setColor(accent);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(cell*.025f);c.drawRoundRect(card,cell*.25f,cell*.25f,p);p.setStyle(Paint.Style.FILL);
-  if(draw&&local){
-   // The neutral result is readable from either end of the phone.
-   c.save();c.rotate(180);text(c,resultTitle,0,cell*.61f,cell*.29f,LIGHT);c.restore();
-   text(c,"=",0,cell*.10f,cell*.35f,accent);text(c,resultTitle,0,cell*.61f,cell*.29f,LIGHT);
-   c.restore();c.restore();return;
-  }
-  // Tactile emblem: equal sign for a draw, simple trophy silhouette for a win.
-  float iconY=-cell*.54f;
-  if(draw){
-   p.setColor(accent);p.setStrokeWidth(cell*.07f);p.setStrokeCap(Paint.Cap.ROUND);
-   c.drawLine(-cell*.19f,iconY-cell*.065f,cell*.19f,iconY-cell*.065f,p);c.drawLine(-cell*.19f,iconY+cell*.065f,cell*.19f,iconY+cell*.065f,p);
-  }else{
-   p.setColor(accent);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(cell*.038f);p.setStrokeCap(Paint.Cap.ROUND);
-   Path trophy=new Path();trophy.moveTo(-cell*.17f,iconY-cell*.18f);trophy.lineTo(cell*.17f,iconY-cell*.18f);trophy.lineTo(cell*.15f,iconY+cell*.02f);
-   trophy.quadTo(cell*.12f,iconY+cell*.18f,0,iconY+cell*.18f);trophy.quadTo(-cell*.12f,iconY+cell*.18f,-cell*.15f,iconY+cell*.02f);trophy.close();
-   c.drawPath(trophy,p);c.drawArc(-cell*.29f,iconY-cell*.17f,-cell*.04f,iconY+cell*.13f,90,180,false,p);
-   c.drawArc(cell*.04f,iconY-cell*.17f,cell*.29f,iconY+cell*.13f,-90,180,false,p);
-   c.drawLine(0,iconY+cell*.18f,0,iconY+cell*.29f,p);c.drawLine(-cell*.13f,iconY+cell*.29f,cell*.13f,iconY+cell*.29f,p);p.setStyle(Paint.Style.FILL);
-  }
-  text(c,resultTitle,0,cell*.27f,cell*.31f,LIGHT);
-  text(c,resultSubtitle,0,cell*.64f,cell*.20f,accent);
-  c.restore();c.restore();
+  if(!resultVisible())return;
+  outcomeRenderer.draw(c,left,top,size,cell,local,humanSide,outcomeWinner,resultTitle,resultSubtitle,resultQuip,resultProgress,resultDismiss,images);
  }
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);if(game==null||cell<=0)return;
@@ -225,8 +207,19 @@ final class BoardView extends View {
   return Chess.inside(r,col)?display(r*8+col):-1;
  }
  @Override public boolean onTouchEvent(MotionEvent e){
-  if(!enabled||game==null||cell<=0||moving()||turning())return true;
   float x=e.getX(),y=e.getY();
+  // Board is disabled after the game, but remains tappable to dismiss its
+  // result scene. A swipe is not treated as a dismissal.
+  if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&resultVisible()){
+   resultTouch=true;resultTouchX=x;resultTouchY=y;return true;
+  }
+  if(resultTouch){
+   if(e.getActionMasked()==MotionEvent.ACTION_UP){
+    resultTouch=false;if(Math.hypot(x-resultTouchX,y-resultTouchY)<Math.max(12,cell*.25f)){dismissOutcome();performClick();}
+   }else if(e.getActionMasked()==MotionEvent.ACTION_CANCEL){resultTouch=false;}
+   return true;
+  }
+  if(!enabled||game==null||cell<=0||moving()||turning())return true;
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:down=at(x,y);downX=x;downY=y;dragging=false;
     if(down>=0&&game.b[down]*game.turn>0)getParent().requestDisallowInterceptTouchEvent(true);return true;
