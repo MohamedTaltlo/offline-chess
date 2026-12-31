@@ -10,6 +10,9 @@ final class OutcomeMotion {
  static float centerY(boolean local,int winner){
   return !local||winner==0?.5f:winner==-1?.265f:.735f;
  }
+ static float cardHalfHeight(boolean local,boolean draw,boolean showQuip){
+  return local&&draw?1.22f:showQuip?1.51f:1.40f;
+ }
  static float clamp(float v){return Math.max(0,Math.min(1,v));}
  static float smooth(float t){t=clamp(t);return t*t*(3-2*t);}
  static float opacity(float t){

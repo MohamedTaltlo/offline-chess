@@ -176,7 +176,7 @@ final class OutcomeRenderer {
   line(c,-.19f,y-.085f,.19f,y-.085f,.055f,TEAL);line(c,-.19f,y+.085f,.19f,y+.085f,.055f,TEAL);
  }
  void draw(Canvas c,float left,float top,float size,float cell,boolean local,int human,int winner,
-           String heading,String subtitle,String quip,float progress,float dismissal,Bitmap[] images){
+           String heading,String quip,float progress,float dismissal,Bitmap[] images){
   float visibility=OutcomeMotion.opacity(progress)*OutcomeMotion.clamp(dismissal);
   if(visibility<=0||cell<=0)return;
   if(textCellPx!=cell){textCellPx=cell;textLayouts.clear();}
@@ -192,7 +192,8 @@ final class OutcomeRenderer {
   glow(c,0,0,3.6f,victory?0x5de2b956:draw?0x4a72d4b6:0x3c93b6cc);
   if(victory)confetti(c,seconds);else quietRings(c,seconds,accent,draw);
   float scale=OutcomeMotion.scale(progress);c.scale(scale,scale);
-  float w=3.06f,h=draw&&local?1.76f:1.74f;
+  boolean showQuip=!local&&!draw&&!quip.isEmpty();
+  float w=3.06f,h=OutcomeMotion.cardHalfHeight(local,draw,showQuip);
   rounded(c,-w-.06f,-h+.10f,w+.06f,h+.12f,.34f,0x66040f0a);
   color(Color.WHITE);p.setShader(new LinearGradient(0,-h,0,h,new int[]{0xff1f4838,0xff102f25,0xff081f18},null,Shader.TileMode.CLAMP));
   c.drawRoundRect(-w,-h,w,h,.30f,.30f,p);p.setShader(null);
@@ -203,23 +204,19 @@ final class OutcomeRenderer {
    drawMedal(c,images[Chess.K+6],images[-Chess.K+6],0,true);
    for(int i=0;i<2;i++){
     c.save();if(i==1)c.rotate(180);
-    text(c,heading,0,.93f,.35f,5.5f,IVORY,true);
-    text(c,subtitle,0,1.25f,.23f,5.5f,accent,false);
-    text(c,"المس للإغلاق",0,1.53f,.19f,5.5f,0xffa9c5b8,false);c.restore();
+    text(c,heading,0,.98f,.35f,5.5f,IVORY,true);c.restore();
    }
   }else{
+   c.save();c.translate(0,showQuip?.14f:.22f);
    if(victory)trophy(c,seconds);
    else if(draw)drawMedal(c,images[Chess.K+6],images[-Chess.K+6],-.68f,false);
    else lossMedal(c,images[winner*Chess.K+6],seconds);
-   boolean showQuip=!local&&!draw&&!quip.isEmpty();
-   text(c,heading,0,.51f,.44f,5.38f,IVORY,true);
-   if(showQuip){
-    text(c,quip,0,.88f,.29f,5.38f,accent,false);
-    text(c,subtitle,0,1.23f,.23f,5.38f,0xffbdcfc6,false);
-   }else text(c,subtitle,0,.98f,.28f,5.38f,accent,false);
-   text(c,"المس الرقعة للإغلاق",0,1.49f,.19f,5.38f,0xffb1c9bd,false);
-   rounded(c,-1.02f,1.59f,1.02f,1.65f,.03f,0x40ffffff);
-   rounded(c,-1.02f,1.59f,-1.02f+2.04f*OutcomeMotion.remaining(progress),1.65f,.03f,accent);
+   c.restore();
+   text(c,heading,0,showQuip?.64f:.71f,.44f,5.38f,IVORY,true);
+   if(showQuip)text(c,quip,0,1.03f,.29f,5.38f,accent,false);
+   float barY=h-.20f;
+   rounded(c,-1.02f,barY,1.02f,barY+.06f,.03f,0x40ffffff);
+   rounded(c,-1.02f,barY,-1.02f+2.04f*OutcomeMotion.remaining(progress),barY+.06f,.03f,accent);
   }
   c.restore();
   if(local&&winner!=0){

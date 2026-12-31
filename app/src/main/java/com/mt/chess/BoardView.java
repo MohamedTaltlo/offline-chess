@@ -28,7 +28,7 @@ final class BoardView extends View {
  ValueAnimator motion,rotation,celebration,dismissal;
  final OutcomeRenderer outcomeRenderer=new OutcomeRenderer();
  boolean resultTouch=false;float resultTouchX,resultTouchY;
- String outcome="",resultTitle="",resultSubtitle="",resultQuip="";
+ String outcome="",resultTitle="",resultQuip="";
  final java.util.Random resultRandom=new java.util.Random();String lastQuip="";
  int outcomeWinner=0;boolean pendingOutcome=false;
  static final int[][] COLORS={{0xffeaece1,0xff54826b},{0xfff2e4cf,0xff94603e},{0xffe9eff4,0xff58748f},{0xffececea,0xff646c76}};
@@ -67,10 +67,10 @@ final class BoardView extends View {
   setContentDescription(twoPlayers?"رقعة ثابتة، الأحجار باتجاه "+(facing==1?"الأبيض":"الأسود"):"رقعة الشطرنج، "+(human==1?"الأبيض":"الأسود")+" في الأسفل");
   settle();
  }
- void result(String end,int winner,String title,String subtitle,boolean animate){
+ void result(String end,int winner,String title,boolean animate){
   if(end.equals(outcome))return;
   cancelResultAnimation();
-  outcome=end;outcomeWinner=winner;resultTitle=title;resultSubtitle=subtitle;resultProgress=1;
+  outcome=end;outcomeWinner=winner;resultTitle=title;resultProgress=1;
   resultQuip="";
   if(winner!=0&&!end.isEmpty()){
    boolean computerLost=!local&&winner==humanSide;
@@ -164,7 +164,7 @@ final class BoardView extends View {
  float lerp(float a,float b,float t){return a+(b-a)*t;}
  void drawOutcome(Canvas c){
   if(!resultVisible())return;
-  outcomeRenderer.draw(c,left,top,size,cell,local,humanSide,outcomeWinner,resultTitle,resultSubtitle,resultQuip,resultProgress,resultDismiss,images);
+  outcomeRenderer.draw(c,left,top,size,cell,local,humanSide,outcomeWinner,resultTitle,resultQuip,resultProgress,resultDismiss,images);
  }
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);if(game==null||cell<=0)return;

@@ -75,9 +75,7 @@ public class MainActivity extends Activity {
   placePlayers();
   board.presentation(mode==1,human,win!=0?win:game.turn);
   String title=end.isEmpty()?"":tied?"تعادل":mode==0?(win==human?"أحسنت، فزت!":"لقد خسرت!"):win!=0?"فاز "+color(win):"";
-  String subtitle=end.startsWith("resign")?"استسلام":end.equals("stalemate")?"لا توجد نقلات قانونية":end.equals("agreement")?"بالاتفاق":tied?"انتهت المباراة بالتعادل":"كش مات";
-  if(mode==0&&win!=0)subtitle=subtitle+" · "+color(win);
-  board.result(end,win,title,subtitle,!firstRefresh);firstRefresh=false;
+  board.result(end,win,title,!firstRefresh);firstRefresh=false;
 
   blackName.setText(name(-1)+" · الأسود"+(win==-1?" · الفائز":""));
   whiteName.setText(name(1)+" · الأبيض"+(win==1?" · الفائز":""));

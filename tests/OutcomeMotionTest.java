@@ -26,10 +26,12 @@ public final class OutcomeMotionTest {
    ok(OutcomeMotion.kind(true,human,winner)==local,"local outcome mapping");
    ok(OutcomeMotion.centerY(false,winner)==.5f,"computer scene centered");
    float y=OutcomeMotion.centerY(true,winner);
-   float halfHeight=(winner==0?1.76f:1.74f)/8;
+   float halfHeight=OutcomeMotion.cardHalfHeight(true,winner==0,false)/8;
    ok(y-halfHeight>0&&y+halfHeight<1,"local card stays inside board");
    ok(winner==0?y==.5f:winner==-1?y<.5f:y>.5f,"local scene respects winner side");
   }
+  ok(OutcomeMotion.cardHalfHeight(false,false,true)>OutcomeMotion.cardHalfHeight(false,false,false),"space reserved for quip only when shown");
+  ok(OutcomeMotion.cardHalfHeight(true,true,false)<OutcomeMotion.cardHalfHeight(false,false,false),"compact mirrored draw scene");
   for(boolean resigned:new boolean[]{false,true})for(boolean cpuLost:new boolean[]{false,true}){
    java.util.Set<String> quips=new java.util.HashSet<>();
    for(int i=-100;i<=100;i++)quips.add(OutcomeMotion.quip(resigned,cpuLost,i));
