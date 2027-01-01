@@ -17,9 +17,10 @@ jobs:
       - name: Test native chess engine
         run: |
           mkdir -p /tmp/chess
-          javac -d /tmp/chess app/src/main/java/com/mt/chess/Chess.java app/src/main/java/com/mt/chess/OutcomeMotion.java tests/NativeChessTest.java tests/OutcomeMotionTest.java
+          javac -d /tmp/chess app/src/main/java/com/mt/chess/Chess.java app/src/main/java/com/mt/chess/OutcomeMotion.java app/src/main/java/com/mt/chess/ChessLessons.java tests/NativeChessTest.java tests/OutcomeMotionTest.java tests/ChessLessonsTest.java
           java -cp /tmp/chess com.mt.chess.NativeChessTest
           java -cp /tmp/chess com.mt.chess.OutcomeMotionTest
+          java -cp /tmp/chess com.mt.chess.ChessLessonsTest
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -49,4 +50,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" MT-Chess.apk --target "$GITHUB_SHA" --title "MT Chess 3.5.3 Native (build ${GITHUB_RUN_NUMBER})" --notes "Simpler, compact result dialog: title and playful quip only, with result details still visible in the status bar. Keeps native Arabic rendering, animations, tap to dismiss and chess engine unchanged." --latest
+          gh release create "$TAG" MT-Chess.apk --target "$GITHUB_SHA" --title "MT Chess 3.6.0 Native (build ${GITHUB_RUN_NUMBER})" --notes "Native Arabic chess academy with 15 illustrated lessons, interactive quizzes and local progress. Refined board, player panels, capture contrast and controls. Fully offline; engine and game saves are unchanged." --latest

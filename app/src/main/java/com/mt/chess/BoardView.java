@@ -19,6 +19,7 @@ final class BoardView extends View {
  ArrayList<Chess.Move> legal=new ArrayList<>();
  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  final Bitmap[] images=new Bitmap[13];final RectF dst=new RectF();
+ private LinearGradient boardSheen;
  final Path clip=new Path();final Typeface medium=Typeface.create("sans-serif-medium",Typeface.NORMAL);
  float size,cell,left,top;
  int down=-1,releaseFrom=-1;float downX,downY,dragX,dragY,releaseX,releaseY;boolean dragging;
@@ -44,6 +45,7 @@ final class BoardView extends View {
  @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);setMeasuredDimension(width,width);}
  @Override protected void onSizeChanged(int w,int h,int ow,int oh){
   size=Math.min(w,h);cell=size/8f;left=(w-size)/2;top=(h-size)/2;
+  boardSheen=size>0?new LinearGradient(left,top,left+size,top+size,new int[]{0x15ffffff,0x00ffffff,0x11062418},null,Shader.TileMode.CLAMP):null;
   clip.reset();clip.addRoundRect(new RectF(left,top,left+size,top+size),cell*.17f,cell*.17f,Path.Direction.CW);
  }
  int display(int logical){return flipped?63-logical:logical;}
@@ -172,9 +174,13 @@ final class BoardView extends View {
   for(int i=0;i<64;i++){
    int r=i/8,col=i%8;float x=sx(i),y=sy(i);
    fill(c,COLORS[theme][(r+col)%2],x,y,x+cell,y+cell);
+  }
+  if(boardSheen!=null){p.setColor(Color.WHITE);p.setShader(boardSheen);c.drawRect(left,top,left+size,top+size,p);p.setShader(null);}
+  for(int i=0;i<64;i++){
+   float x=sx(i),y=sy(i);
    if(i==lastFrom||i==lastTo)fill(c,0x72e8be51,x,y,x+cell,y+cell);
    if(i==check){p.setColor(Color.WHITE);p.setShader(new RadialGradient(x+cell/2,y+cell/2,cell*.66f,new int[]{0xffec6659,0x00ec6659},null,Shader.TileMode.CLAMP));c.drawRect(x,y,x+cell,y+cell,p);p.setShader(null);}
-   if(i==selected){fill(c,0x80e9bd50,x,y,x+cell,y+cell);p.setColor(0xffffdf85);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(cell*.035f);c.drawRect(x+2,y+2,x+cell-2,y+cell-2,p);p.setStyle(Paint.Style.FILL);}
+   if(i==selected){fill(c,0x80e9bd50,x,y,x+cell,y+cell);p.setColor(0xffffdf85);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(cell*.035f);c.drawRoundRect(x+cell*.045f,y+cell*.045f,x+cell*.955f,y+cell*.955f,cell*.10f,cell*.10f,p);p.setStyle(Paint.Style.FILL);}
   }
   float normalScale=.94f-(turning()?.06f*(float)Math.sin(Math.PI*turnProgress):0);
   for(int i=0;i<64;i++){
@@ -182,7 +188,7 @@ final class BoardView extends View {
    if(game.b[i]!=0&&!(dragging&&i==down)&&!(moving()&&(i==animTo||i==rookTo)))piece(c,game.b[i],x,y,normalScale,255);
    if(moving()&&i==captureSquare&&capturedPiece!=0){int alpha=(int)(255*(1-Math.max(0,(moveProgress-.48f)/.52f)));piece(c,capturedPiece,x,y,.94f,alpha);}
    if(hints)for(Chess.Move m:legal)if(m.from==selected&&m.to==i){
-    p.setColor(0x80405b43);if(game.b[i]==0)c.drawCircle(x+cell/2,y+cell/2,cell*.11f,p);
+    p.setColor(((i/8+i%8)&1)==0?0xbb315641:0xbbe1efc8);if(game.b[i]==0)c.drawCircle(x+cell/2,y+cell/2,cell*.105f,p);
     else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(cell*.06f);c.drawCircle(x+cell/2,y+cell/2,cell*.435f,p);p.setStyle(Paint.Style.FILL);}break;
    }
    p.setTypeface(medium);p.setTextSize(cell*.16f);p.setColor(((i/8+i%8)&1)==0?0xff39483e:0xfff9faf4);
@@ -201,6 +207,9 @@ final class BoardView extends View {
   }
   if(dragging&&down>=0&&game.b[down]!=0)piece(c,game.b[down],dragX-cell/2,dragY-cell/2,1.04f,255);
   drawOutcome(c);c.restore();
+  p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,cell*.024f));p.setColor(0xff79957d);
+  float edge=p.getStrokeWidth()/2;dst.set(left+edge,top+edge,left+size-edge,top+size-edge);
+  c.drawRoundRect(dst,cell*.17f,cell*.17f,p);p.setStyle(Paint.Style.FILL);
  }
  int at(float x,float y){
   int col=(int)Math.floor((x-left)/cell),r=(int)Math.floor((y-top)/cell);
